@@ -67,7 +67,15 @@
 
           <div class="project-plain">
             <p class="about-text"><strong>애니메이션에 나온 실제 장소(성지)를 찾아가는 여행 서비스입니다.</strong></p>
-            <p class="about-text">Flutter 앱(App Store 출시)과 웹, Spring Boot API, 관리자 도구를 개발 · 운영하고 있습니다. 운영 서버는 Oracle Cloud, 개발 서버는 온프레미스로 나눠 Docker Compose로 배포하고, 검색은 Elasticsearch 클러스터로 분리했으며, 오류는 Sentry로 확인합니다.</p>
+            <p class="about-text">Flutter 앱(App Store 출시)과 웹, Spring Boot API, 관리자 도구를 개발 · 운영하고 있습니다.</p>
+            <ul class="exp-list">
+              <li>운영 서버는 Oracle Cloud에 Docker Compose로 구성했습니다. Cloudflare(CDN · 인증서)를 거친 요청을 nginx가 Spring Boot API 2대로 나눠 보내고, 배포할 때는 한 대씩 재시작해 서비스를 멈추지 않습니다.</li>
+              <li>원본 데이터는 MySQL 8.4, 공유 캐시와 요청 제한은 Redis, 이미지는 Cloudflare R2, 지도 타일은 PMTiles로 처리합니다.</li>
+              <li>검색은 AWS 서울 리전의 Elasticsearch 7.17 3노드 클러스터로 분리했습니다. 노드를 가용 영역 3곳에 하나씩 두고 세 노드 모두 master · data 역할을 맡겨, 한 대가 빠져도 마스터 과반(3대 중 2대)이 유지됩니다.</li>
+              <li>인덱스는 샤드 1 · 레플리카 1로 두고, 한국어는 nori, 일본어는 kuromoji 분석기를 씁니다. 재색인은 새 인덱스를 만든 뒤 alias를 바꿔 처리합니다.</li>
+              <li>클러스터는 TLS와 인증을 켜고 Oracle Cloud 서버 IP만 허용하며, ES 장애 시에는 MySQL 검색으로 전환합니다.</li>
+              <li>오류는 Sentry로 수집합니다.</li>
+            </ul>
           </div>
 
           <div class="project-plain">
