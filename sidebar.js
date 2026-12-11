@@ -4,33 +4,28 @@
 (function () {
   const CATEGORIES = [
     {
-      label: "Database",
-      children: [{ cat: "Database" }],
-    },
-    {
-      label: "Network",
-      children: [{ cat: "Network" }],
-    },
-    {
-      label: "Backend",
+      label: "Data Platform",
       children: [
-        { label: " Java", cat: "Backend/Java" },
-        { label: "Spring Boot", cat: "Backend/Spring Boot" },
-        { label: "Python / Django", cat: "Backend/Python" },
-        { label: "Architecture", cat: "Backend/Architecture" },
-        { label: "MSA", cat: "Backend/MSA" },
+        { label: "Elasticsearch", cat: "Search/Elasticsearch" },
+        { label: "Kafka / ZooKeeper", cat: "Search/Kafka" },
+        { label: "Database", cat: "Database" },
       ],
     },
     {
       label: "Cloud &amp; Infrastructure",
       children: [
-        { label: "OpenStack", cat: "Cloud/OpenStack" },
-        { label: "AWS", cat: "Cloud/AWS" },
-        { label: "Docker", cat: "Cloud/Docker" },
-        { label: "Kubernetes", cat: "Cloud/Kubernetes" },
         { label: "Azure", cat: "Cloud/Azure" },
-        { label: "Elasticsearch", cat: "Search/Elasticsearch" },
-        { label: "Kafka / Zookeeper", cat: "Search/Kafka" },
+        { label: "AWS", cat: "Cloud/AWS" },
+        { label: "Kubernetes", cat: "Cloud/Kubernetes" },
+        { label: "Docker", cat: "Cloud/Docker" },
+        { label: "OpenStack", cat: "Cloud/OpenStack" },
+      ],
+    },
+    {
+      label: "DevOps",
+      children: [
+        { label: "Ansible", cat: "DevOps/Ansible" },
+        { label: "Jenkins", cat: "DevOps/Jenkins" },
       ],
     },
     {
@@ -41,24 +36,18 @@
       ],
     },
     {
-      label: "Security",
-      children: [{ cat: "Security" }],
-    },
-    {
-      label: "DevTools &amp; Tips",
+      label: "Backend",
       children: [
-        { label: "Environment &amp; Tools", cat: "DevTools" },
-        { label: "Ansible", cat: "DevOps/Ansible" },
-        { label: "Jenkins", cat: "DevOps/Jenkins" },
+        { label: "Java", cat: "Backend/Java" },
+        { label: "Spring Boot", cat: "Backend/Spring Boot" },
+        { label: "Python / Django", cat: "Backend/Python" },
+        { label: "Architecture", cat: "Backend/Architecture" },
+        { label: "MSA", cat: "Backend/MSA" },
       ],
     },
     {
-      label: "IoT &amp; Hardware",
-      children: [{ label: "Raspberry Pi", cat: "IoT/RaspberryPi" }],
-    },
-    {
-      label: "Media",
-      children: [{ cat: "Media" }],
+      label: "Network",
+      children: [{ cat: "Network" }],
     },
     {
       label: "Frontend",
@@ -68,8 +57,24 @@
       ],
     },
     {
+      label: "DevTools &amp; Tips",
+      children: [{ cat: "DevTools" }],
+    },
+    {
       label: "AI",
       children: [{ label: "AI 활용 &amp; 팁", cat: "AI" }],
+    },
+    {
+      label: "Media",
+      children: [{ cat: "Media" }],
+    },
+    {
+      label: "Security",
+      children: [{ cat: "Security" }],
+    },
+    {
+      label: "IoT &amp; Hardware",
+      children: [{ label: "Raspberry Pi", cat: "IoT/RaspberryPi" }],
     },
   ];
 
