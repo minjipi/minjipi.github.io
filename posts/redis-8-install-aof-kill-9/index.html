@@ -63,11 +63,11 @@
         <div class="post-detail-body" id="postBody">
           <div class="post-body naver-post">
 <div class="native-post">
-<p>Redis는 데이터를 메모리에 둡니다. 그런데 프로세스가 <strong>정리할 틈도 없이 죽으면</strong>(<code>kill -9</code>) 무엇이 남을까요? VM 한 대에 Redis 8.10.5를 설치하고, 영속성(AOF)을 켠 뒤 정상 재시작과 <code>kill -9</code> 를 각각 해 봤습니다.</p>
+<p>Redis는 데이터를 메모리에 둡니다. 그런데 <strong>사고가 생겨 갑자기 종료되면</strong> 무엇이 남을까요?</p>
+<p>VM 한 대에 Redis 8.10.5를 설치하고, 영속성(AOF)을 켠 뒤 정상 재시작과 <code>kill -9</code> 를 각각 해 봤습니다.</p>
 <h2>구성</h2>
 <ul>
 <li>Redis 8.10.5 / 2코어 · 2GB, Ubuntu 24.04</li>
-<li>이번 글은 레디스 <strong>한 대 안에서 데이터가 남는가</strong>만 확인합니다.</li>
 </ul>
 <h2>1. OS 준비 — fork 를 위한 설정 2가지</h2>
 <p>Redis는 데이터를 디스크에 저장할 때 <strong>자기 복제본(fork)</strong>을 만듭니다. 복제본은 처음에 원본과 메모리를 공유하다가, 바뀐 페이지만 따로 복사합니다(copy-on-write).</p>
