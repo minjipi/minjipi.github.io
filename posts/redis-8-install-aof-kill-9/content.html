@@ -1,0 +1,117 @@
+<div class="native-post">
+<p>Redis는 데이터를 메모리에 둡니다. 그런데 프로세스가 <strong>정리할 틈도 없이 죽으면</strong>(<code>kill -9</code>) 무엇이 남을까요? VM 한 대에 Redis 8.10.5를 설치하고, 영속성(AOF)을 켠 뒤 정상 재시작과 <code>kill -9</code> 를 각각 해 봤습니다.</p>
+<h2>구성</h2>
+<ul>
+<li>Redis 8.10.5 / 2코어 · 2GB, Ubuntu 24.04</li>
+<li>이번 글은 레디스 <strong>한 대 안에서 데이터가 남는가</strong>만 확인합니다.</li>
+</ul>
+<h2>1. OS 준비 — fork 를 위한 설정 2가지</h2>
+<p>Redis는 데이터를 디스크에 저장할 때 <strong>자기 복제본(fork)</strong>을 만듭니다. 복제본은 처음에 원본과 메모리를 공유하다가, 바뀐 페이지만 따로 복사합니다(copy-on-write).</p>
+<pre><code>cat /sys/kernel/mm/transparent_hugepage/enabled
+echo 'vm.overcommit_memory=1' &gt; /etc/sysctl.d/99-redis.conf
+sysctl -p /etc/sysctl.d/99-redis.conf</code></pre>
+<pre class="out"><code>always [madvise] never
+vm.overcommit_memory = 1</code></pre>
+<table>
+<thead><tr><th>설정</th><th>Redis에 중요한 점</th></tr></thead>
+<tbody>
+<tr><td>THP(Transparent Huge Pages)</td><td>메모리를 4KB가 아니라 2MB 덩어리로 묶는다. fork 뒤 한 페이지가 바뀌면 2MB를 통째로 복사해 메모리가 튀고 느려진다. Ubuntu 24.04 기본값 <code>madvise</code> 는 Redis와 상관없어 그대로 둔다</td></tr>
+<tr><td><code>vm.overcommit_memory=1</code></td><td>기본값 0이면 커널이 'Redis 크기만큼 한 번 더 필요하다'고 보고 fork를 거절할 수 있다. 그러면 백그라운드 저장이 실패하고 Redis는 안전을 위해 쓰기를 막는다(<code>MISCONF</code>)</td></tr>
+</tbody>
+</table>
+<p>패키지가 설치되자마자 Redis를 켜기 때문에, 이 두 가지는 설치 전에 해 둡니다.</p>
+<h2>2. 설치 (버전 명시)</h2>
+<pre><code>curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" &gt; /etc/apt/sources.list.d/redis.list
+apt-get update
+apt-get install -y redis-server=6:8.10.5-1rl1~noble1 redis-tools=6:8.10.5-1rl1~noble1
+apt-mark hold redis-server redis-tools
+redis-server --version</code></pre>
+<pre class="out"><code>Redis server v=8.10.5 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=48c8dd330b922565</code></pre>
+<ul>
+<li>버전 없이 설치하면 맨 위의 8.12.x가 깔립니다. 8.12 줄은 나온 지 3주가 안 돼서, 패치가 쌓인 8.10 줄의 최신판을 골랐습니다.</li>
+<li><code>6:</code> 은 패키지 버전 앞의 에포크 번호라 그대로 칩니다. <code>apt-mark hold</code> 로 <code>apt upgrade</code> 에도 버전이 바뀌지 않게 묶습니다.</li>
+</ul>
+<h2>3. 설정</h2>
+<p>원본 <code>redis.conf</code> 는 1,500줄이 넘어 직접 고치지 않고, 바꿀 것만 <code>lab.conf</code> 에 모아 원본 끝에서 불러옵니다. 같은 항목이 두 번 나오면 나중 값이 이깁니다.</p>
+<pre><code>cat &gt; /etc/redis/lab.conf &lt;&lt;'EOF'
+bind 0.0.0.0
+protected-mode yes
+requirepass Redis-Lab-1234
+maxmemory 512mb
+maxmemory-policy allkeys-lru
+appendonly yes
+EOF
+chown redis:redis /etc/redis/lab.conf &amp;&amp; chmod 640 /etc/redis/lab.conf
+echo 'include /etc/redis/lab.conf' &gt;&gt; /etc/redis/redis.conf
+systemctl restart redis-server</code></pre>
+<table>
+<thead><tr><th>설정</th><th>뜻</th></tr></thead>
+<tbody>
+<tr><td><code>bind 0.0.0.0</code> · <code>requirepass</code></td><td>다른 서버에서 접속을 받되 비밀번호를 요구한다. 비밀번호는 실습용 예시</td></tr>
+<tr><td><code>maxmemory 512mb</code> · <code>allkeys-lru</code></td><td>한도를 넘으면 가장 오래 안 쓴 키부터 지운다(캐시). 지우면 안 되는 데이터라면 <code>noeviction</code></td></tr>
+<tr><td><code>appendonly yes</code></td><td>쓰기 명령을 파일(AOF)에 계속 덧붙여 재시작해도 되살린다</td></tr>
+</tbody>
+</table>
+<pre><code>redis-cli ping
+redis-cli -a Redis-Lab-1234 --no-auth-warning ping
+redis-cli -a Redis-Lab-1234 --no-auth-warning config get appendonly</code></pre>
+<pre class="out"><code>(error) NOAUTH Authentication required.
+PONG
+1) "appendonly"
+2) "yes"</code></pre>
+<h2>4. 정상 재시작</h2>
+<pre><code>redis-cli -a Redis-Lab-1234 --no-auth-warning set greeting "hello redis"
+redis-cli -a Redis-Lab-1234 --no-auth-warning incr visits
+redis-cli -a Redis-Lab-1234 --no-auth-warning incr visits
+systemctl restart redis-server
+redis-cli -a Redis-Lab-1234 --no-auth-warning get greeting
+redis-cli -a Redis-Lab-1234 --no-auth-warning get visits
+ls /var/lib/redis /var/lib/redis/appendonlydir</code></pre>
+<pre class="out"><code>OK
+(integer) 1
+(integer) 2
+"hello redis"
+"2"
+/var/lib/redis:
+appendonlydir  dump.rdb
+/var/lib/redis/appendonlydir:
+appendonly.aof.1.base.rdb  appendonly.aof.1.incr.aof  appendonly.aof.manifest</code></pre>
+<table>
+<thead><tr><th>파일</th><th>내용</th></tr></thead>
+<tbody>
+<tr><td><code>appendonlydir/appendonly.aof.1.base.rdb</code></td><td>AOF를 켠 시점의 전체 스냅샷</td></tr>
+<tr><td><code>appendonlydir/appendonly.aof.1.incr.aof</code></td><td>그 뒤 들어온 쓰기 명령을 순서대로 적은 기록</td></tr>
+<tr><td><code>appendonlydir/appendonly.aof.manifest</code></td><td>위 두 파일을 어떤 순서로 읽을지 적은 목차</td></tr>
+<tr><td><code>dump.rdb</code></td><td>정상 종료할 때 찍은 스냅샷(RDB)</td></tr>
+</tbody>
+</table>
+<p>값이 남았지만, 정상 종료에서는 <code>dump.rdb</code> 도 찍히므로 이것만으로는 AOF 덕분인지 알 수 없습니다. 그래서 정리할 틈을 주지 않고 죽여 봤습니다.</p>
+<h2>5. 강제 종료</h2>
+<pre><code>redis-cli -a Redis-Lab-1234 --no-auth-warning set crash-test "before kill"
+kill -9 $(pidof redis-server)
+sleep 2; systemctl is-active redis-server
+redis-cli -a Redis-Lab-1234 --no-auth-warning get crash-test
+tail -3 /var/log/redis/redis-server.log</code></pre>
+<pre class="out"><code>OK
+active
+"before kill"
+2822:M 09 Dec 2026 22:17:47.483 * DB loaded from append only file: 0.004 seconds
+2822:M 09 Dec 2026 22:17:47.483 * Opening AOF incr file appendonly.aof.1.incr.aof on server start
+2822:M 09 Dec 2026 22:17:47.483 * Ready to accept connections tcp</code></pre>
+<ul>
+<li>죽기 직전에 쓴 <code>crash-test</code> 가 살아남았습니다.</li>
+<li>로그의 <code>DB loaded from append only file</code> — 스냅샷이 아니라 <strong>AOF를 읽어</strong> 되살렸습니다.</li>
+<li>서비스가 <code>Restart=always</code> 라 systemd가 곧바로 다시 켰습니다.</li>
+</ul>
+<p>RDB 스냅샷만 있었다면 마지막 스냅샷 뒤의 쓰기는 사라집니다. AOF는 기본값(<code>appendfsync everysec</code>)에서 많아야 최근 1초 정도를 잃습니다. 매 쓰기마다 디스크에 확정하는 <code>always</code> 도 있지만 그만큼 느려집니다.</p>
+<h2>정리</h2>
+<table>
+<thead><tr><th>상황</th><th>RDB만</th><th>AOF(everysec)</th></tr></thead>
+<tbody>
+<tr><td>정상 재시작</td><td>남는다</td><td>남는다</td></tr>
+<tr><td><code>kill -9</code> · 정전</td><td>마지막 스냅샷 뒤의 쓰기는 사라진다</td><td>최근 1초 정도까지 남는다</td></tr>
+<tr><td>서버 · 디스크를 잃음</td><td>사라진다(1대뿐)</td><td>사라진다(1대뿐) — 복제본 · Sentinel · Cluster가 필요</td></tr>
+</tbody>
+</table>
+</div>
