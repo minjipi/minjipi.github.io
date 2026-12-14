@@ -4089,6 +4089,17 @@ const POSTS = [
     date: "2020-08-29",
     thumb: null,
   },
+  {
+    id: 431,
+    slug: "elasticsearch-3-node-cluster-master-quorum",
+    title: "[Elasticsearch] 마스터 노드는 왜 3대일까 (과반 투표와 마스터 선출 테스트)",
+    summary:
+      "Elasticsearch 9.5.7 세 대를 등록 토큰으로 묶고 마스터를 1대, 2대씩 꺼보기. 결론적으로 1대가 죽으면 새 마스터가 뽑히고 yellow->green으로 돌아왔고, 2대가 죽으면 마스터를 못 뽑아 조회와 쓰기가 막힌다.",
+    category: "Search/Elasticsearch",
+    tags: ["Elasticsearch"],
+    date: "2025-12-11",
+    thumb: null,
+  },
 ];
 
 if (typeof window !== "undefined") window.POSTS = POSTS;

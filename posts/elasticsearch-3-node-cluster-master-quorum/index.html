@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[Elasticsearch] 마스터 노드는 왜 3대일까 (과반 투표와 마스터 선출 테스트) | minj.devlog</title>
+  <meta name="description" content="Elasticsearch 9.5.7 세 대를 등록 토큰으로 묶고 마스터를 1대, 2대씩 꺼보기. 결론적으로 1대가 죽으면 새 마스터가 뽑히고 yellow-&gt;green으로 돌아왔고, 2대가 죽으면 마스터를 못 뽑아 조회와 쓰기가 막힌다." />
+  <link rel="canonical" href="https://minjipi.github.io/posts/elasticsearch-3-node-cluster-master-quorum/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="minj.devlog" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:title" content="[Elasticsearch] 마스터 노드는 왜 3대일까 (과반 투표와 마스터 선출 테스트)" />
+  <meta property="og:description" content="Elasticsearch 9.5.7 세 대를 등록 토큰으로 묶고 마스터를 1대, 2대씩 꺼보기. 결론적으로 1대가 죽으면 새 마스터가 뽑히고 yellow-&gt;green으로 돌아왔고, 2대가 죽으면 마스터를 못 뽑아 조회와 쓰기가 막힌다." />
+  <meta property="og:url" content="https://minjipi.github.io/posts/elasticsearch-3-node-cluster-master-quorum/" />
+  <meta property="og:image" content="https://minjipi.github.io/apple-touch-icon.png" />
+  <meta property="article:published_time" content="2025-12-11" />
+  <meta property="article:section" content="Search/Elasticsearch" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "[Elasticsearch] 마스터 노드는 왜 3대일까 (과반 투표와 마스터 선출 테스트)", "description": "Elasticsearch 9.5.7 세 대를 등록 토큰으로 묶고 마스터를 1대, 2대씩 꺼보기. 결론적으로 1대가 죽으면 새 마스터가 뽑히고 yellow->green으로 돌아왔고, 2대가 죽으면 마스터를 못 뽑아 조회와 쓰기가 막힌다.", "datePublished": "2025-12-11", "dateModified": "2025-12-11", "inLanguage": "ko-KR", "author": {"@type": "Person", "name": "minj", "url": "https://minjipi.github.io/"}, "publisher": {"@type": "Person", "name": "minj", "url": "https://minjipi.github.io/"}, "mainEntityOfPage": "https://minjipi.github.io/posts/elasticsearch-3-node-cluster-master-quorum/", "image": "https://minjipi.github.io/apple-touch-icon.png", "articleSection": "Search/Elasticsearch"}</script>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    /* 네이버 '소제목'을 h2 로 바꿨지만 모양은 원래대로 */
+    .naver-post .se-section-sectionTitle h2 { font: inherit; margin: 0; padding: 0; border: 0; color: inherit; }
+  </style>
+</head>
+
+<body>
+  <header class="topbar" style="position:relative;">
+    <a href="/" class="logo">minj<span class="logo-dot">.</span></a>
+    <nav class="topbar-nav">
+      <a href="/posts/" class="topnav-link">posts</a>
+      <a href="/" class="topnav-link">about</a>
+    </nav>
+    <div class="topbar-right">
+      <!-- 검색창은 search-nav.js 가 자동 주입 -->
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main post-detail-wrap">
+      <article class="post-detail" id="postDetail" data-prerendered="1" data-slug="elasticsearch-3-node-cluster-master-quorum">
+        <div class="post-detail-header">
+          <div class="post-detail-header-top">
+            <div class="post-detail-meta">
+              <a class="post-cat-badge" href="/posts/?cat=Search%2FElasticsearch">Search/Elasticsearch</a>
+              <time class="post-date" datetime="2025-12-11">2025.12.11</time>
+            </div>
+            
+          </div>
+          <h1 class="post-detail-title">[Elasticsearch] 마스터 노드는 왜 3대일까 (과반 투표와 마스터 선출 테스트)</h1>
+        </div>
+        
+        <div class="post-detail-body" id="postBody">
+          <div class="post-body naver-post">
+<div class="native-post">
+<p>Elasticsearch 클러스터는 흔히 <strong>마스터 전용 노드 3대</strong>를 따로 둡니다.</p>
+<p>마스터가 죽으면 어떤 일이 생기는지 직접 확인하기 위해 VM 3대로 Elasticsearch 9.5.7 클러스터를 만들고 1대, 2대씩 꺼 봤습니다.</p>
+<h2>구성</h2>
+<table>
+<thead><tr><th>노드</th><th>사양</th><th>역할</th></tr></thead>
+<tbody>
+<tr><td>es-01</td><td>2코어 · 4GB · 데이터 디스크 20GB</td><td>마스터 후보 + 데이터</td></tr>
+<tr><td>es-02</td><td>2코어 · 4GB · 데이터 디스크 20GB</td><td>마스터 후보 + 데이터</td></tr>
+<tr><td>es-03</td><td>2코어 · 4GB · 데이터 디스크 20GB</td><td>마스터 후보 + 데이터</td></tr>
+</tbody>
+</table>
+<ul>
+<li>Ubuntu 24.04, Elastic 공식 APT 저장소의 9.5.7(버전 고정 <code>apt-mark hold</code>)</li>
+<li>OS 준비: 스왑 끄기, 데이터 디스크 XFS를 <code>/var/lib/elasticsearch</code> 에 마운트</li>
+<li>역할을 따로 적지 않으면 세 대 모두 마스터 후보 + 데이터입니다(<code>cdfhilmrstw</code>).</li>
+</ul>
+<h2>1. 첫 노드와 합류</h2>
+<p>8.x부터는 패키지를 설치할 때 <strong>TLS 인증서와 elastic 비밀번호가 자동으로</strong> 만들어집니다(security autoconfiguration).</p>
+<p>그래서 첫 노드를 켜고, 나머지는 등록 토큰으로 붙입니다.</p>
+<pre><code># es-01 — 클러스터 이름 · 노드 이름, 노드 간 통신(9300)을 모든 네트워크에 연다
+Y=/etc/elasticsearch/elasticsearch.yml
+sed -i 's/^#cluster.name: my-application/cluster.name: es-lab/; s/^#node.name: node-1/node.name: es-01/; s/^#transport.host: 0.0.0.0/transport.host: 0.0.0.0/' $Y
+systemctl daemon-reload &amp;&amp; systemctl enable --now elasticsearch
+/usr/share/elasticsearch/bin/elasticsearch-reset-password -u elastic -b -s &gt; /root/elastic.pw</code></pre>
+<pre><code># es-01 — 등록 토큰 (30분 동안 유효)
+/usr/share/elasticsearch/bin/elasticsearch-create-enrollment-token -s node
+
+# es-02 · es-03 — 토큰으로 재구성한 뒤 이름 · 접속 대상을 넣고 켠다
+echo y | /usr/share/elasticsearch/bin/elasticsearch-reconfigure-node --enrollment-token &lt;토큰&gt;
+sed -i 's/^#cluster.name: my-application/cluster.name: es-lab/; s/^#node.name: node-1/node.name: es-02/; s/^discovery.seed_hosts: .*/discovery.seed_hosts: ["es-01:9300", "es-02:9300", "es-03:9300"]/' $Y
+systemctl daemon-reload &amp;&amp; systemctl enable --now elasticsearch</code></pre>
+<ul>
+<li><code>elasticsearch-reconfigure-node</code> 는 es-02의 자동 생성 인증서를 es-01의 것으로 바꿉니다. 그래서 <strong>es-02 · 03은 이 단계 전에 절대 켜지 않습니다</strong>. 켜면 각자 혼자인 클러스터를 만들어 버립니다.</li>
+<li>등록 토큰은 30분만 유효합니다. 같은 토큰으로 es-02 · es-03을 모두 붙였습니다.</li>
+</ul>
+<p>세 대가 다 붙으면 첫 노드의 <code>cluster.initial_master_nodes</code> 를 정리합니다. 이 값은 <strong>클러스터를 처음 만들 때만</strong> 쓰는 값이라, 남겨 두면 나중에 데이터를 잃은 노드가 새 클러스터를 따로 만들 수 있습니다.</p>
+<pre><code># es-01 — 첫 기동용 설정을 정리하고 재시작
+sed -i 's/^cluster.initial_master_nodes: .*/#&amp;/' $Y
+sed -i '/^#discovery.seed_hosts:/a discovery.seed_hosts: ["es-01:9300", "es-02:9300", "es-03:9300"]' $Y
+systemctl restart elasticsearch
+curl -s $C "https://localhost:9200/_cat/nodes?v&amp;h=name,master&amp;s=name"
+curl -s $C "https://localhost:9200/_cluster/state?filter_path=metadata.cluster_coordination.last_committed_config"; echo</code></pre>
+<pre class="out"><code>name  master
+es-01 -
+es-02 *
+es-03 -
+{"metadata":{"cluster_coordination":{"last_committed_config":["KM-u_FSpTXqyQf_x01WLng","tghU4HLLRJ6X3-_Vq5QhRA","l-1CfOLCRAK5SuzzfmAX1Q"]}}}</code></pre>
+<p>es-01을 재시작하는 동안 마스터가 es-02로 넘어갔고, <code>last_committed_config</code> 에 노드 ID 3개가 들어 있습니다. 이것이 <strong>마스터 투표 구성</strong>입니다. 이 3표 중 과반수인 2표가 있어야 마스터를 뽑을 수 있습니다.</p>
+<p>샤드 3개 · 복제 1의 인덱스를 만들면 주 샤드와 복제 샤드가 다른 노드에 나뉩니다.</p>
+<pre class="out"><code>index     shard prirep state   docs node
+plan-test 0     p      STARTED    4 es-03
+plan-test 0     r      STARTED    4 es-02
+plan-test 1     p      STARTED    0 es-02
+plan-test 1     r      STARTED    0 es-01
+plan-test 2     p      STARTED    2 es-01
+plan-test 2     r      STARTED    2 es-03</code></pre>
+<h2>2. 마스터 1대 끄기</h2>
+<pre><code># 마스터(es-02)에서 systemctl stop elasticsearch, 15초 뒤 es-01 에서
+curl -s $C "$U/_cat/master?h=node"
+curl -s $C "$U/_cluster/health?filter_path=status,number_of_nodes,unassigned_shards,delayed_unassigned_shards"; echo
+curl -s $C -X POST "$U/plan-test/_doc/7" -H 'Content-Type: application/json' -d '{"msg":"while one node is down"}'; echo
+curl -s $C "$U/_cluster/health?wait_for_status=green&amp;timeout=120s&amp;filter_path=status,number_of_nodes,unassigned_shards"; echo</code></pre>
+<pre class="out"><code>es-01
+{"status":"yellow","number_of_nodes":2,"unassigned_shards":4,"delayed_unassigned_shards":4}
+{"_index":"plan-test","_id":"7","_version":1,"result":"created","_shards":{"total":2,"successful":1,"failed":0},"_seq_no":4,"_primary_term":1}
+{"status":"green","number_of_nodes":2,"unassigned_shards":0}</code></pre>
+<table>
+<thead><tr><th>본 것</th><th>뜻</th></tr></thead>
+<tbody>
+<tr><td>마스터 es-02 → es-01</td><td>남은 2대가 과반이라 바로 새 마스터를 뽑는다</td></tr>
+<tr><td>yellow, 미할당 샤드 4개(지연 4개)</td><td>es-02에 있던 샤드의 복제본이 비었다. 기본 1분은 노드가 돌아오길 기다리며 다시 만들지 않는다(<code>delayed_timeout</code>)</td></tr>
+<tr><td>쓰기 성공, <code>total 2 · successful 1</code></td><td>주 샤드에 쓰고, 복제본 하나는 받을 곳이 없었다</td></tr>
+<tr><td>1분 뒤 green(노드 2대)</td><td>기다리기가 끝나 남은 노드에 복제본을 새로 만들었다</td></tr>
+</tbody>
+</table>
+<p>다시 켜면 green · 노드 3대로 돌아오고, 샤드가 4 / 4 / 4개로 다시 고르게 나뉩니다.</p>
+<h2>3. 2대(과반수 이상) 끄기</h2>
+<pre><code># es-02 · es-03 에서 systemctl stop elasticsearch, es-01 에서
+curl -s -m 40 $C "$U/_cluster/health?timeout=20s"; echo
+curl -s -m 40 $C -X POST "$U/plan-test/_doc/8?timeout=10s" -H 'Content-Type: application/json' -d '{"msg":"x"}'; echo
+grep 'master not discovered' /var/log/elasticsearch/es-lab.log | tail -1 | cut -c1-200</code></pre>
+<pre class="out"><code>{"error":{"root_cause":[{"type":"master_not_discovered_exception","reason":null}],...,"status":503}
+{"error":{"root_cause":[{"type":"cluster_block_exception","reason":"blocked by: [SERVICE_UNAVAILABLE/2/no master];"}],...,"status":503}
+[2026-12-11T21:49:41,502][WARN ][o.e.c.c.ClusterFormationFailureHelper] [es-01] master not discovered or elected yet, an election requires at least 2 nodes with ids from [KM-u_FSpTXqyQf_x01WLng, l-1Cf</code></pre>
+<ul>
+<li>남은 es-01 혼자서는 1표뿐이라 마스터를 뽑지 못합니다. <em>'an election requires at least 2 nodes.'</em></li>
+<li>마스터가 없으면 상태 조회도, 쓰기도 503으로 막힙니다(<code>no master</code>). 데이터 노드가 살아 있어도 마찬가지입니다.</li>
+</ul>
+<p>두 대를 다시 켜면 green으로 돌아오고, 문서 7건(처음 6건 + 1대 장애 중 쓴 1건)이 그대로 있습니다.</p>
+<pre class="out"><code>{"status":"green","number_of_nodes":3}
+{"count":7}
+모두 통과</code></pre>
+<h2>master node를 3대 이상으로 구성하는 이유</h2>
+<table>
+<thead><tr><th>마스터 후보 수</th><th>과반</th><th>버틸 수 있는 장애</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>1</td><td>0대</td></tr>
+<tr><td>2</td><td>2</td><td><strong>0대</strong> — 1대만 죽어도 과반이 깨진다</td></tr>
+<tr><td>3</td><td>2</td><td>1대</td></tr>
+<tr><td>4</td><td>3</td><td>1대 — 3대와 같은데 서버만 하나 더</td></tr>
+<tr><td>5</td><td>3</td><td>2대</td></tr>
+</tbody>
+</table>
+<p>짝수 구성은 할 필요가 없고.. 운영에서는 데이터 노드가 무거운 색인과 검색으로 GC가 길어지면 마스터 역할까지 흔들리기 때문에, 마스터를 데이터 노드와 떼어 <strong>전용 노드 3대</strong>로 두는 경우가 많습니다.</p>
+<p>참고로 7.x 이전(6.x)에는 과반을 <code>discovery.zen.minimum_master_nodes</code> 로 직접 적어야 했고, 잘못 적으면 마스터가 둘 생기는 split brain이 났지만 7.x부터는 위의 투표 구성을 클러스터가 스스로 관리합니다.</p>
+</div>
+          </div>
+        </div>
+      </article>
+
+      <nav class="post-nav" id="postNav" aria-label="같은 카테고리 글"></nav>
+    </main>
+  </div>
+
+  <script src="/posts.js"></script>
+  <script src="/path-resolver.js"></script>
+  <script src="/sidebar.js"></script>
+  <script src="/post.js"></script>
+  <script src="/search-nav.js"></script>
+</body>
+
+</html>
