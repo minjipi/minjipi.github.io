@@ -307,6 +307,7 @@ function getCatEmoji(cat) {
     "Frontend/Web": "🧩",
     "Frontend/React": "⚛️",
     Database: "🐬",
+    "Database/Redis": "⚡",
     Network: "🌐",
     AI: "🤖",
     Life: "📖",

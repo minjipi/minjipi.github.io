@@ -4106,7 +4106,7 @@ const POSTS = [
     title: "[Redis] 레디스가 갑자기 죽어도 데이터가 남을까? (AOF와 kill -9 테스트, Redis 8.10)",
     summary:
       "Redis 8.10.5 설치 후 AOF를 켠 뒤 정상 재시작과 강제종료를 해 봤다. kill -9 직전에 쓴 값도 AOF에서 되살아났다. fork를 위한 overcommit 설정과 버전 고정도 함께 정리했다.",
-    category: "Database",
+    category: "Database/Redis",
     tags: ["Redis"],
     date: "2026-12-11",
     thumb: null,

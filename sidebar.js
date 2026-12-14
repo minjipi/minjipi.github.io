@@ -8,6 +8,7 @@
       children: [
         { label: "Elasticsearch", cat: "Search/Elasticsearch" },
         { label: "Kafka / ZooKeeper", cat: "Search/Kafka" },
+        { label: "Redis", cat: "Database/Redis" },
         { label: "Database", cat: "Database" },
       ],
     },
