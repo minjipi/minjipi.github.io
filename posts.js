@@ -4111,6 +4111,17 @@ const POSTS = [
     date: "2026-12-11",
     thumb: null,
   },
+  {
+    id: 427,
+    slug: "kafka-zookeeper-broker-install-failure-test",
+    title: "[Kafka] Kafka 3.9와 ZooKeeper 설치 및 장애 테스트",
+    summary:
+      "Kafka 3.9.2 브로커와 ZooKeeper 3.8.8을 서버 두 대에 따로 설치하고, 하나씩 꺼보는 테스트.",
+    category: "Search/Kafka",
+    tags: ["Kafka", "ZooKeeper"],
+    date: "2026-12-11",
+    thumb: null,
+  },
 ];
 
 if (typeof window !== "undefined") window.POSTS = POSTS;
